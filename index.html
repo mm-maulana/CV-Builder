@@ -577,10 +577,10 @@
             </div>
             <div class="photo-ratio-wrap">
               <span>Rasio Lebar:</span>
-              <input type="range" id="photoAspect" min="55" max="85" value="72" oninput="updatePhotoAspect(this.value)" />
+              <input type="range" id="photoAspect" min="60" max="85" value="72" oninput="updatePhotoAspect(this.value)" />
               <span id="photoAspectLabel">72%</span>
             </div>
-            <div class="hint">Tinggi dan lebar foto otomatis mengikuti tinggi blok kanan setiap kali teks Summary berubah.</div>
+            <div class="hint">Tinggi dan lebar foto menyesuaikan tinggi blok kanan (Nama + Kontak + Lokasi + Summary) secara otomatis.</div>
           </div>
         </div>
 
@@ -721,7 +721,7 @@
   </main>
 
   <script>
-    const STORAGE_KEY = "ats_cv_builder_data_v5";
+    const STORAGE_KEY = "ats_cv_builder_data_v6";
 
     // DEFAULT STATE
     let cvData = {
@@ -807,25 +807,29 @@
       certifications: "Anti-Money Laundering & Counter-Terrorism Financing (AML/CFT) Training"
     };
 
-    let headerResizeObserver = null;
-
-    // Otomatis menyamakan tinggi & lebar foto dengan tinggi blok teks kanan secara langsung
+    // Sinkronkan tinggi & lebar foto langsung dari tinggi blok teks kanan
     function syncPhotoDimensions() {
       const photoBox = document.getElementById("prevPhotoBox");
       const headerInfo = document.getElementById("cvHeaderInfo");
       if (!cvData.showPhoto || !photoBox || !headerInfo) return;
 
-      // Kosongkan ukuran foto sesaat agar blok kanan menempati lebar penuh yang tersedia
-      photoBox.style.width = "0px";
-      photoBox.style.height = "0px";
+      // Ukur tinggi alami blok teks kanan saat ini (tanpa mengubah ukuran paksa ke 0px yang memicu loop mengecil)
+      const measuredHeight = headerInfo.offsetHeight || Math.round(headerInfo.getBoundingClientRect().height);
+      if (!measuredHeight || measuredHeight < 20) return;
 
-      const rect = headerInfo.getBoundingClientRect();
-      const targetHeight = Math.max(Math.round(rect.height), 64);
+      const finalHeight = Math.max(Math.round(measuredHeight), 96);
       const ratio = (cvData.photoAspect || 72) / 100;
-      const targetWidth = Math.max(Math.round(targetHeight * ratio), 44);
+      const finalWidth = Math.max(Math.round(finalHeight * ratio), 68);
 
-      photoBox.style.height = `${targetHeight}px`;
-      photoBox.style.width = `${targetWidth}px`;
+      photoBox.style.height = `${finalHeight}px`;
+      photoBox.style.width = `${finalWidth}px`;
+    }
+
+    function schedulePhotoSync() {
+      syncPhotoDimensions();
+      requestAnimationFrame(() => {
+        syncPhotoDimensions();
+      });
     }
 
     // INITIALIZATION
@@ -849,27 +853,12 @@
         cvData = JSON.parse(JSON.stringify(sampleData));
       }
 
-      const headerInfo = document.getElementById("cvHeaderInfo");
-      if (window.ResizeObserver && headerInfo) {
-        headerResizeObserver = new ResizeObserver(() => {
-          syncPhotoDimensions();
-        });
-        headerResizeObserver.observe(headerInfo);
-      }
-
-      const printMedia = window.matchMedia("print");
-      if (printMedia && printMedia.addEventListener) {
-        printMedia.addEventListener("change", () => {
-          syncPhotoDimensions();
-        });
-      }
-
       populateForm();
       renderPreview();
     });
 
-    window.addEventListener("beforeprint", syncPhotoDimensions);
-    window.addEventListener("resize", syncPhotoDimensions);
+    window.addEventListener("beforeprint", schedulePhotoSync);
+    window.addEventListener("resize", schedulePhotoSync);
 
     // POPULATE FORM INPUTS FROM STATE
     function populateForm() {
@@ -921,7 +910,7 @@
       cvData.photoAspect = parseInt(val, 10) || 72;
       document.getElementById("photoAspectLabel").textContent = `${cvData.photoAspect}%`;
       saveData();
-      syncPhotoDimensions();
+      schedulePhotoSync();
     }
 
     function handlePhotoUpload(event) {
@@ -1152,7 +1141,7 @@
         paper.classList.remove("font-serif");
       }
       if (shouldSave) saveData();
-      syncPhotoDimensions();
+      schedulePhotoSync();
     }
 
     function saveAndRender() {
@@ -1333,7 +1322,7 @@
         skillList.innerHTML = skillsHtml;
       }
 
-      syncPhotoDimensions();
+      schedulePhotoSync();
     }
 
     // HELPER FUNCTIONS
@@ -1401,7 +1390,7 @@
     }
 
     function exportPDF() {
-      syncPhotoDimensions();
+      schedulePhotoSync();
       const originalTitle = document.title;
       const cleanName = (cvData.fullName || "CV_ATS").trim().replace(/\s+/g, "_");
       document.title = `${cleanName}_CV`;
