@@ -271,24 +271,11 @@
       flex-wrap: wrap;
     }
 
-    .photo-ratio-wrap {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 10px;
-      font-size: 12px;
-      color: #475569;
-    }
-
-    .photo-ratio-wrap input[type="range"] {
-      flex: 1;
-      accent-color: var(--accent);
-    }
-
     .hint {
       font-size: 11px;
       color: var(--text-muted);
-      margin-top: 4px;
+      margin-top: 6px;
+      line-height: 1.4;
     }
 
     .dynamic-item {
@@ -356,21 +343,33 @@
     }
 
     .cv-photo-box {
+      position: relative;
       flex-shrink: 0;
       background: #e2e8f0;
+      overflow: visible;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #2563eb;
+      user-select: none;
+    }
+
+    .cv-photo-clip {
+      width: 100%;
+      height: 100%;
       overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 1px solid #cbd5e1;
     }
 
-    .cv-photo-box img {
+    .cv-photo-clip img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       object-position: center top;
       display: block;
+      pointer-events: none;
     }
 
     .cv-photo-placeholder {
@@ -379,6 +378,44 @@
       text-align: center;
       padding: 6px;
       line-height: 1.25;
+    }
+
+    /* CROP / RESIZE HANDLES ON PHOTO BOX */
+    .resize-handle {
+      position: absolute;
+      background: #2563eb;
+      border: 1.5px solid #ffffff;
+      touch-action: none;
+      z-index: 5;
+    }
+
+    .resize-handle-right {
+      top: 50%;
+      right: -5px;
+      transform: translateY(-50%);
+      width: 8px;
+      height: 22px;
+      border-radius: 3px;
+      cursor: ew-resize;
+    }
+
+    .resize-handle-bottom {
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 22px;
+      height: 8px;
+      border-radius: 3px;
+      cursor: ns-resize;
+    }
+
+    .resize-handle-corner {
+      bottom: -6px;
+      right: -6px;
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      cursor: nwse-resize;
     }
 
     .cv-header-info {
@@ -503,7 +540,8 @@
       }
 
       .navbar,
-      .editor-panel {
+      .editor-panel,
+      .resize-handle {
         display: none !important;
       }
 
@@ -573,14 +611,10 @@
             <div class="photo-actions">
               <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhotoUpload(event)" />
               <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('photoInput').click()">Pilih / Ganti Foto</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="fitPhotoToSummary()">Samakan Tinggi Summary</button>
               <button type="button" class="btn-danger btn-sm" id="removePhotoBtn" onclick="removePhoto()" style="display:none;">Hapus Foto</button>
             </div>
-            <div class="photo-ratio-wrap">
-              <span>Rasio Lebar:</span>
-              <input type="range" id="photoAspect" min="60" max="85" value="72" oninput="updatePhotoAspect(this.value)" />
-              <span id="photoAspectLabel">72%</span>
-            </div>
-            <div class="hint">Tinggi dan lebar foto menyesuaikan tinggi blok kanan (Nama + Kontak + Lokasi + Summary) secara otomatis.</div>
+            <div class="hint">Tarik langsung garis/titik biru di sisi kanan, bawah, atau sudut kanan bawah foto pada pratinjau untuk melebarkan atau mengecilkan ukuran kotak foto.</div>
           </div>
         </div>
 
@@ -682,8 +716,13 @@
         <!-- HEADER -->
         <div class="cv-header with-photo" id="cvHeader">
           <div class="cv-photo-box" id="prevPhotoBox">
-            <img id="prevPhotoImg" alt="Profile Photo" style="display:none;" />
-            <div class="cv-photo-placeholder" id="prevPhotoPlaceholder">Upload<br/>Foto</div>
+            <div class="cv-photo-clip">
+              <img id="prevPhotoImg" alt="Profile Photo" style="display:none;" />
+              <div class="cv-photo-placeholder" id="prevPhotoPlaceholder">Upload<br/>Foto</div>
+            </div>
+            <div class="resize-handle resize-handle-right" data-dir="right" title="Tarik untuk lebarkan/kecilkan lebar"></div>
+            <div class="resize-handle resize-handle-bottom" data-dir="bottom" title="Tarik untuk panjangkan/pendekkan tinggi"></div>
+            <div class="resize-handle resize-handle-corner" data-dir="corner" title="Tarik sudut untuk ubah lebar & tinggi"></div>
           </div>
           <div class="cv-header-info" id="cvHeaderInfo">
             <div class="cv-name" id="prevName">NAMA LENGKAP ANDA</div>
@@ -721,14 +760,15 @@
   </main>
 
   <script>
-    const STORAGE_KEY = "ats_cv_builder_data_v6";
+    const STORAGE_KEY = "ats_cv_builder_data_v7";
 
     // DEFAULT STATE
     let cvData = {
       font: "sans",
       showPhoto: true,
       photoData: "",
-      photoAspect: 72,
+      photoWidth: 105,
+      photoHeight: 140,
       fullName: "",
       phone: "",
       email: "",
@@ -755,7 +795,8 @@
       font: "sans",
       showPhoto: true,
       photoData: "",
-      photoAspect: 72,
+      photoWidth: 105,
+      photoHeight: 140,
       fullName: "MUHAMMAD MAULANA",
       phone: "085179972560",
       email: "muhamlana04@gmail.com",
@@ -807,28 +848,73 @@
       certifications: "Anti-Money Laundering & Counter-Terrorism Financing (AML/CFT) Training"
     };
 
-    // Sinkronkan tinggi & lebar foto langsung dari tinggi blok teks kanan
-    function syncPhotoDimensions() {
+    // Terapkan ukuran lebar & tinggi kotak foto dari state
+    function applyPhotoBoxSize() {
       const photoBox = document.getElementById("prevPhotoBox");
-      const headerInfo = document.getElementById("cvHeaderInfo");
-      if (!cvData.showPhoto || !photoBox || !headerInfo) return;
-
-      // Ukur tinggi alami blok teks kanan saat ini (tanpa mengubah ukuran paksa ke 0px yang memicu loop mengecil)
-      const measuredHeight = headerInfo.offsetHeight || Math.round(headerInfo.getBoundingClientRect().height);
-      if (!measuredHeight || measuredHeight < 20) return;
-
-      const finalHeight = Math.max(Math.round(measuredHeight), 96);
-      const ratio = (cvData.photoAspect || 72) / 100;
-      const finalWidth = Math.max(Math.round(finalHeight * ratio), 68);
-
-      photoBox.style.height = `${finalHeight}px`;
-      photoBox.style.width = `${finalWidth}px`;
+      if (!photoBox) return;
+      const w = Math.max(48, Math.min(260, parseInt(cvData.photoWidth, 10) || 105));
+      const h = Math.max(48, Math.min(340, parseInt(cvData.photoHeight, 10) || 140));
+      photoBox.style.width = `${w}px`;
+      photoBox.style.height = `${h}px`;
     }
 
-    function schedulePhotoSync() {
-      syncPhotoDimensions();
-      requestAnimationFrame(() => {
-        syncPhotoDimensions();
+    // Sekali klik untuk menyamakan tinggi foto dengan tinggi blok teks kanan saat ini
+    function fitPhotoToSummary() {
+      const headerInfo = document.getElementById("cvHeaderInfo");
+      if (!headerInfo) return;
+      const currentHeight = Math.max(60, Math.round(headerInfo.offsetHeight));
+      cvData.photoHeight = currentHeight;
+      cvData.photoWidth = Math.max(48, Math.round(currentHeight * 0.75));
+      applyPhotoBoxSize();
+      saveData();
+    }
+
+    // Aktifkan drag-resize manual pada handle kotak foto (mouse & touch)
+    function initPhotoCropHandles() {
+      const photoBox = document.getElementById("prevPhotoBox");
+      if (!photoBox) return;
+
+      let activeDir = null;
+      let startX = 0;
+      let startY = 0;
+      let startW = 0;
+      let startH = 0;
+
+      function onPointerMove(e) {
+        if (!activeDir) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+
+        if (activeDir === "right" || activeDir === "corner") {
+          cvData.photoWidth = Math.max(48, Math.min(260, Math.round(startW + dx)));
+        }
+        if (activeDir === "bottom" || activeDir === "corner") {
+          cvData.photoHeight = Math.max(48, Math.min(340, Math.round(startH + dy)));
+        }
+        applyPhotoBoxSize();
+      }
+
+      function onPointerUp() {
+        if (!activeDir) return;
+        activeDir = null;
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        saveData();
+      }
+
+      photoBox.querySelectorAll(".resize-handle").forEach(handle => {
+        handle.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          activeDir = handle.getAttribute("data-dir");
+          startX = e.clientX;
+          startY = e.clientY;
+          startW = parseInt(cvData.photoWidth, 10) || photoBox.offsetWidth || 105;
+          startH = parseInt(cvData.photoHeight, 10) || photoBox.offsetHeight || 140;
+
+          window.addEventListener("pointermove", onPointerMove);
+          window.addEventListener("pointerup", onPointerUp);
+        });
       });
     }
 
@@ -853,12 +939,10 @@
         cvData = JSON.parse(JSON.stringify(sampleData));
       }
 
+      initPhotoCropHandles();
       populateForm();
       renderPreview();
     });
-
-    window.addEventListener("beforeprint", schedulePhotoSync);
-    window.addEventListener("resize", schedulePhotoSync);
 
     // POPULATE FORM INPUTS FROM STATE
     function populateForm() {
@@ -866,8 +950,6 @@
       changeFont(cvData.font || "sans", false);
 
       document.getElementById("showPhoto").checked = Boolean(cvData.showPhoto);
-      document.getElementById("photoAspect").value = cvData.photoAspect || 72;
-      document.getElementById("photoAspectLabel").textContent = `${cvData.photoAspect || 72}%`;
       updatePhotoUIControls();
 
       document.getElementById("fullName").value = cvData.fullName || "";
@@ -904,13 +986,6 @@
       const removeBtn = document.getElementById("removePhotoBtn");
       controls.style.display = cvData.showPhoto ? "block" : "none";
       removeBtn.style.display = cvData.photoData ? "inline-block" : "none";
-    }
-
-    function updatePhotoAspect(val) {
-      cvData.photoAspect = parseInt(val, 10) || 72;
-      document.getElementById("photoAspectLabel").textContent = `${cvData.photoAspect}%`;
-      saveData();
-      schedulePhotoSync();
     }
 
     function handlePhotoUpload(event) {
@@ -1141,7 +1216,6 @@
         paper.classList.remove("font-serif");
       }
       if (shouldSave) saveData();
-      schedulePhotoSync();
     }
 
     function saveAndRender() {
@@ -1176,6 +1250,7 @@
         cvHeader.classList.remove("centered");
         cvHeader.classList.add("with-photo");
         prevPhotoBox.style.display = "flex";
+        applyPhotoBoxSize();
 
         if (cvData.photoData) {
           prevPhotoImg.src = cvData.photoData;
@@ -1321,8 +1396,6 @@
         skillSection.style.display = "block";
         skillList.innerHTML = skillsHtml;
       }
-
-      schedulePhotoSync();
     }
 
     // HELPER FUNCTIONS
@@ -1350,8 +1423,12 @@
     function loadSampleData() {
       if (confirm("Timpa data saat ini dengan contoh CV?")) {
         const currentPhoto = cvData.photoData;
+        const currentW = cvData.photoWidth;
+        const currentH = cvData.photoHeight;
         cvData = JSON.parse(JSON.stringify(sampleData));
         cvData.photoData = currentPhoto;
+        cvData.photoWidth = currentW;
+        cvData.photoHeight = currentH;
         populateForm();
         saveAndRender();
       }
@@ -1363,7 +1440,8 @@
           font: "sans",
           showPhoto: true,
           photoData: "",
-          photoAspect: 72,
+          photoWidth: 105,
+          photoHeight: 140,
           fullName: "",
           phone: "",
           email: "",
@@ -1390,14 +1468,12 @@
     }
 
     function exportPDF() {
-      schedulePhotoSync();
+      applyPhotoBoxSize();
       const originalTitle = document.title;
       const cleanName = (cvData.fullName || "CV_ATS").trim().replace(/\s+/g, "_");
       document.title = `${cleanName}_CV`;
-      setTimeout(() => {
-        window.print();
-        document.title = originalTitle;
-      }, 60);
+      window.print();
+      document.title = originalTitle;
     }
   </script>
 </body>
