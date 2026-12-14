@@ -363,6 +363,7 @@
       align-items: center;
       justify-content: center;
       border: 1px solid #cbd5e1;
+      transition: width 0.12s ease, height 0.12s ease;
     }
 
     .cv-photo-box img {
@@ -526,6 +527,7 @@
 
       .cv-photo-box {
         border: none;
+        transition: none;
       }
     }
   </style>
@@ -554,7 +556,7 @@
   <main class="workspace">
     <!-- LEFT: EDITOR -->
     <section class="editor-panel">
-      
+
       <!-- 1. DATA DIRI & FOTO -->
       <div class="section-card">
         <div class="section-header">
@@ -578,9 +580,9 @@
             <div class="photo-ratio-wrap">
               <span>Proporsi Lebar:</span>
               <input type="range" id="photoAspect" min="62" max="90" value="75" oninput="updatePhotoAspect(this.value)" />
-              <span id="photoAspectLabel">3:4 (75%)</span>
+              <span id="photoAspectLabel">75%</span>
             </div>
-            <div class="hint">Tinggi foto otomatis menyesuaikan tinggi blok Nama + Kontak + Summary agar sejajar presisi.</div>
+            <div class="hint">Tinggi dan lebar foto menyesuaikan tinggi blok kanan secara proporsional (85px–165px).</div>
           </div>
         </div>
 
@@ -721,14 +723,14 @@
   </main>
 
   <script>
-    const STORAGE_KEY = "ats_cv_builder_data_v2";
+    const STORAGE_KEY = "ats_cv_builder_data_v3";
 
     // DEFAULT STATE
     let cvData = {
       font: "sans",
       showPhoto: true,
       photoData: "",
-      photoAspect: 75, // persentase lebar dibanding tinggi (75% = rasio 3:4)
+      photoAspect: 75,
       fullName: "",
       phone: "",
       email: "",
@@ -807,7 +809,6 @@
       certifications: "Anti-Money Laundering & Counter-Terrorism Financing (AML/CFT) Training"
     };
 
-    // RESIZE OBSERVER UNTUK AUTO-SYNC TINGGI FOTO DENGAN SUMMARY
     let headerResizeObserver = null;
 
     function syncPhotoDimensions() {
@@ -815,17 +816,16 @@
       const headerInfo = document.getElementById("cvHeaderInfo");
       if (!cvData.showPhoto || !photoBox || !headerInfo) return;
 
-      // Reset tinggi sementara agar headerInfo mengukur tinggi alaminya
-      photoBox.style.height = "0px";
-      const targetHeight = headerInfo.offsetHeight;
+      const rawHeight = headerInfo.getBoundingClientRect().height;
+      const minHeight = 85;
+      const maxHeight = 165;
+      const finalHeight = Math.round(Math.min(Math.max(rawHeight, minHeight), maxHeight));
 
-      // Minimal tinggi 75px jika teks masih kosong
-      const finalHeight = Math.max(targetHeight, 75);
       const ratio = (cvData.photoAspect || 75) / 100;
       const finalWidth = Math.round(finalHeight * ratio);
 
-      photoBox.style.height = finalHeight + "px";
-      photoBox.style.width = finalWidth + "px";
+      photoBox.style.height = `${finalHeight}px`;
+      photoBox.style.width = `${finalWidth}px`;
     }
 
     // INITIALIZATION
@@ -849,7 +849,6 @@
         cvData = JSON.parse(JSON.stringify(sampleData));
       }
 
-      // Pantau perubahan ukuran blok teks kanan secara real-time
       const headerInfo = document.getElementById("cvHeaderInfo");
       if (window.ResizeObserver && headerInfo) {
         headerResizeObserver = new ResizeObserver(() => {
@@ -881,7 +880,6 @@
       document.getElementById("location").value = cvData.location || "";
       document.getElementById("summary").value = cvData.summary || "";
 
-      // Section Titles
       document.getElementById("titleExp").value = cvData.sectionTitles.exp || "PROFESSIONAL EXPERIENCE";
       document.getElementById("titleEdu").value = cvData.sectionTitles.edu || "EDUCATION";
       document.getElementById("titleProj").value = cvData.sectionTitles.proj || "ORGANIZATIONS & PROJECTS";
@@ -926,7 +924,6 @@
       reader.onload = function (e) {
         const img = new Image();
         img.onload = function () {
-          // Kompres foto ke resolusi optimal (max 450px) agar ringan di localStorage & tajam saat cetak
           const canvas = document.createElement("canvas");
           const maxDim = 450;
           let width = img.width;
@@ -1176,10 +1173,8 @@
       const prevPhotoPlaceholder = document.getElementById("prevPhotoPlaceholder");
       const prevLocationLine = document.getElementById("prevLocationLine");
 
-      // Name
       document.getElementById("prevName").textContent = cvData.fullName.trim() || "NAMA LENGKAP ANDA";
 
-      // Header Layout: With Photo vs Centered Classic
       if (cvData.showPhoto) {
         cvHeader.classList.remove("centered");
         cvHeader.classList.add("with-photo");
@@ -1217,7 +1212,6 @@
         document.getElementById("prevContact").textContent = allContacts.join(" | ") || "Domisili | Nomor HP | Email";
       }
 
-      // Summary
       const prevSummary = document.getElementById("prevSummary");
       if (cvData.summary.trim()) {
         prevSummary.style.display = "block";
@@ -1226,13 +1220,11 @@
         prevSummary.style.display = "none";
       }
 
-      // Update Editable Section Titles
       document.getElementById("prevTitleExp").textContent = cvData.sectionTitles.exp.trim() || "PROFESSIONAL EXPERIENCE";
       document.getElementById("prevTitleEdu").textContent = cvData.sectionTitles.edu.trim() || "EDUCATION";
       document.getElementById("prevTitleProj").textContent = cvData.sectionTitles.proj.trim() || "ORGANIZATIONS & PROJECTS";
       document.getElementById("prevTitleSkill").textContent = cvData.sectionTitles.skill.trim() || "SKILLS & ADDITIONAL INFORMATION";
 
-      // Experiences
       const expSection = document.getElementById("prevExpSection");
       const expList = document.getElementById("prevExpList");
       expList.innerHTML = "";
@@ -1258,7 +1250,6 @@
         });
       }
 
-      // Educations
       const eduSection = document.getElementById("prevEduSection");
       const eduList = document.getElementById("prevEduList");
       eduList.innerHTML = "";
@@ -1283,7 +1274,6 @@
         });
       }
 
-      // Projects / Organizations
       const projSection = document.getElementById("prevProjSection");
       const projList = document.getElementById("prevProjList");
       projList.innerHTML = "";
@@ -1306,7 +1296,6 @@
         });
       }
 
-      // Skills & Additional
       const skillSection = document.getElementById("prevSkillSection");
       const skillList = document.getElementById("prevSkillList");
       let skillsHtml = "";
@@ -1336,7 +1325,6 @@
         skillList.innerHTML = skillsHtml;
       }
 
-      // Sinkronisasi presisi tinggi foto setelah teks ter-render
       requestAnimationFrame(syncPhotoDimensions);
     }
 
@@ -1409,8 +1397,10 @@
       const originalTitle = document.title;
       const cleanName = (cvData.fullName || "CV_ATS").trim().replace(/\s+/g, "_");
       document.title = `${cleanName}_CV`;
-      window.print();
-      document.title = originalTitle;
+      setTimeout(() => {
+        window.print();
+        document.title = originalTitle;
+      }, 80);
     }
   </script>
 </body>
